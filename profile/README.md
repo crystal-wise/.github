@@ -25,27 +25,50 @@ Generic calorie and macro trackers miss the point for stone formers. Oxalate, so
 - Swap suggestions that reduce risk without replacing the cuisine
 - Daily and weekly summaries with trend context
 - Chat advisor grounded in a curated nutrition knowledge base
-- Hydration tracker with condition-aware targets
-- Localized in English and Ukrainian
+- Hydration tracker with condition-aware targets, including Apple Health / CSV imports
+- Localized in English, Ukrainian, and Spanish (early)
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    Web[Web app] --> API
-    iOS[iOS app] --> API
-    API[(API)] --> DB[(Postgres + pgvector)]
-    API -- outbox --> Kafka[(Kafka)]
-    Kafka --> AI[Local AI engine]
-    AI --> LLM[(Local LLM)]
+    Web[Web app<br/>React + Vite]
+    iOS[iOS app<br/>SwiftUI]
+    API[(API<br/>Fastify)]
+    AI[AI engine<br/>FastAPI]
+    DB[(Postgres<br/>+ pgvector)]
+    Kafka[(Kafka<br/>+ Debezium)]
+    LMS[(LM Studio<br/>local LLM)]
+    LGTM[(Grafana LGTM<br/>Loki + Tempo + Mimir)]
+    Kuma[Uptime Kuma]
+    OtelCors[OTel Collector<br/>CORS sidecar]
+
+    Web -->|REST + OTLP HTTP| API
+    iOS -->|REST| API
+    API --> DB
+    API -->|outbox| Kafka
+    Kafka --> AI
+    AI --> LMS
     AI --> DB
+
+    Web -->|OTLP HTTP| OtelCors
+    OtelCors --> LGTM
+    API -->|OTLP gRPC + logs| LGTM
+    AI -->|OTLP gRPC + logs| LGTM
+
+    Kuma -.probe.-> API
+    Kuma -.probe.-> AI
+    Kuma -.probe.-> Web
+    Kuma -.probe.-> LMS
 ```
 
-Meals are written through the API, emitted as domain events via a transactional outbox, and analyzed asynchronously by a local AI engine. Embeddings and retrieval run against pgvector; the language model runs on-device or on the user's own hardware. There is no third-party LLM in the hot path.
+Meals are written through the API, emitted as domain events via a transactional outbox, and analyzed asynchronously by the local AI engine. Embeddings and retrieval run against pgvector; the language model runs on-device or on the user's own hardware through LM Studio. There is no third-party LLM in the hot path.
+
+Full-stack observability runs locally via an OpenTelemetry-instrumented pipeline: traces, logs, and metrics from every service land in a single `grafana/otel-lgtm` container (Loki + Tempo + Mimir + Grafana). A small CORS sidecar terminates browser OTLP. Uptime Kuma provides black-box health monitoring of every service plus LM Studio.
 
 ## Tech
 
-TypeScript · React · Fastify · Swift · SwiftUI · Python · FastAPI · Postgres + pgvector · Redis · Kafka · Docker
+TypeScript · React · Vite · Fastify · Swift · SwiftUI · Python · FastAPI · Postgres + pgvector · Redis · Kafka · Debezium · Docker · OpenTelemetry · Grafana · Loki · Tempo · Mimir · Uptime Kuma
 
 ## Status
 
